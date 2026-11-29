@@ -1,0 +1,15 @@
+# teb_lattice_overrides.yaml — loaded AFTER teb_local_planner.yaml, only with planner:=lattice.
+# With the lattice planner the global path already contains the manoeuvre
+# (incl. reverse segments with correct headings). TEB must FOLLOW it, not re-invent it.
+TebLocalPlannerROS:
+  # keep the lattice path's headings; recomputing them from point spacing
+  # would flip reverse segments into "turn around" requests
+  global_plan_overwrite_orientation: false
+  allow_init_with_backwards_motion: true
+  # reverse is decided globally now; a strong local forward bias would fight it
+  weight_kinematics_forward_drive: 10   # [TUNE] (1000 in grid mode)
+  # pull TEB onto the planned manoeuvre instead of shortcutting it
+  global_plan_viapoint_sep: 0.3         # [TUNE] m
+  weight_viapoint: 10                   # [TUNE]
+  # alternatives are not needed when the global plan is already feasible
+  enable_homotopy_class_planning: false

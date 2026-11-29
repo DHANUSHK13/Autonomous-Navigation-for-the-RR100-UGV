@@ -1,0 +1,50 @@
+# =============================================================================
+# laser_filters.yaml  —  UR23: denoise the 2D scan
+# =============================================================================
+# Cleans the raw scan from UR22 and republishes it as /scan_filtered, the topic
+# slam_toolbox (UR24) actually consumes.
+#
+# Node : laser_filters/scan_to_scan_filter_chain
+#        It SUBSCRIBES to "scan" and PUBLISHES "scan_filtered" by default, so the
+#        output name /scan_filtered comes for free -- only the input is remapped
+#        in the launch file (UR31):   remap scan -> /scan   (UR22's output).
+#
+# Why these filters, and why only these:
+#   A scan projected from a 3D cloud has two characteristic artifacts:
+#     1. "shadow" / veiling points -- spurious points that hang in mid-air at the
+#        edges of objects, where a beam grazes past a foreground edge toward the
+#        background. Removed by ScanShadowsFilter.
+#     2. isolated speckle -- lone points with no neighbours, from dust, reflections
+#        or range noise. Removed by LaserScanSpeckleFilter.
+#   No intensity filter: pointcloud_to_laserscan outputs RANGE only (no intensities).
+#   No extra range/box filter: UR22 already gates range and excludes the robot body.
+#
+# [DECIDED] = locked design choice (which filters, in what order).
+# [TUNE]    = baseline threshold, finalised visually in RViz at UR32.
+# =============================================================================
+
+scan_filter_chain:
+
+  # --- Stage 1: remove shadow / veiling points --------------------------------
+  - name: shadow_removal
+    type: laser_filters/ScanShadowsFilter
+    params:
+      min_angle: 10          # [TUNE] deg. Beam-to-surface angles below this (very
+                             #        grazing) between neighbours are treated as
+                             #        shadow points and removed.
+      max_angle: 170         # [TUNE] deg. Symmetric upper bound (180 - min_angle).
+      neighbors: 1           # [TUNE] how many neighbours each side to compare.
+      window: 1              # [TUNE] comparison window width.
+      remove_shadow_start_point: true   # also drop the point that starts the shadow
+
+  # --- Stage 2: remove isolated speckle --------------------------------------
+  - name: speckle_removal
+    type: laser_filters/LaserScanSpeckleFilter
+    params:
+      filter_type: 0         # [DECIDED] 0 = distance test (compare to neighbours);
+                             #           1 = radius-outlier. Distance is the simple,
+                             #           robust default for a projected scan.
+      max_range: 25.0        # [TUNE] match UR22 range_max; points beyond are ignored.
+      max_range_difference: 0.10   # [TUNE] m. A point is speckle if it differs from
+                                   #        its neighbours by more than this.
+      filter_window: 2       # [TUNE] number of neighbours examined around each point.

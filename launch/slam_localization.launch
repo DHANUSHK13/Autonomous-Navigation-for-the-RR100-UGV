@@ -1,0 +1,60 @@
+<?xml version="1.0"?>
+<!-- =====================================================================
+     slam_localization.launch   (UR31 / UR34)
+
+     Runs slam_toolbox in LOCALIZATION mode: loads a previously saved
+     pose graph and publishes  map -> odom  by matching the live
+     /scan_filtered against that known map. It does NOT build a new map.
+
+     Use this for every drive AFTER a map has been built and serialized
+     in UR34. It is the drop-in counterpart of mapping.launch (build
+     mode) and the layer move_base will sit on for autonomous navigation.
+
+     PREREQUISITE: this will not run until a serialized map exists.
+     map_saver's .pgm/.yaml is NOT enough. slam_toolbox localization
+     mode loads its own serialized format (name.posegraph + name.data),
+     produced by the slam_toolbox Serialize service (RViz plugin button
+     or the /slam_toolbox/serialize_map service) during or at the end of
+     the UR34 mapping run, not by map_saver.
+
+     MAP SELECTION (added for the RR100 Mode Launcher):
+       roslaunch rr100_navigation slam_localization.launch map:=hall2
+     The map argument is the base name of a map in maps/ (no extension).
+     It overrides map_file_name from slam_toolbox_localization.yaml, so
+     switching between lab / hall2 no longer needs editing the config.
+     It must match the map passed to navigation.launch.
+     map_start_pose still comes from the config; if the robot stands
+     elsewhere, use RViz "2D Pose Estimate".
+
+     WHY the rosparam is loaded at GLOBAL scope (outside the node):
+     the config top-level key is slam_toolbox:, so loading it globally
+     puts the params at /slam_toolbox/*, the private namespace the node
+     (named slam_toolbox) reads. Loading it INSIDE the node would nest
+     them to /slam_toolbox/slam_toolbox/*, the node would find nothing,
+     fall back to defaults, and never load your map. Same doubled
+     namespace trap as mapping.launch: keep the load OUTSIDE the node.
+     ===================================================================== -->
+<launch>
+
+  <!-- [DECIDED] map base name in maps/ (no extension) -->
+  <arg name="map" default="lab"/>
+
+  <!-- UR24 localization config, loaded at GLOBAL scope (see note above). -->
+  <rosparam command="load"
+            file="$(find rr100_navigation)/config/slam_toolbox_localization.yaml" />
+
+  <!-- Overrides map_file_name from the config. Must come AFTER the
+       rosparam load above (roslaunch applies parameters in file order). -->
+  <param name="slam_toolbox/map_file_name"
+         value="$(find rr100_navigation)/maps/$(arg map)" />
+
+  <!-- slam_toolbox in localization mode. The node name MUST stay
+       'slam_toolbox' so its private params resolve to the /slam_toolbox/*
+       loaded above. Subscribes to /scan_filtered via the config
+       scan_topic param (no remap needed, same as mapping.launch). -->
+  <node pkg="slam_toolbox"
+        type="localization_slam_toolbox_node"
+        name="slam_toolbox"
+        output="screen" />
+
+</launch>

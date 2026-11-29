@@ -1,0 +1,69 @@
+<?xml version="1.0"?>
+<!--
+  navigation.launch — autonomous goal navigation (move_base) for the RR100.
+
+  Runs ON TOP of the validated stack; it does not start or touch anything in it.
+  Start order:
+    1. sudo systemctl start rr100.service           (base layer, twist_mux)
+    2. roslaunch rr100_navigation localization.launch      (EKF: odom -> base_footprint)
+    3. roslaunch rr100_navigation laserscan.launch         (/scan_filtered)
+    4. roslaunch rr100_navigation slam_localization.launch (map -> odom on the posegraph)
+    5. roslaunch rr100_navigation navigation.launch map:=hall
+  Then in RViz: "2D Nav Goal".
+
+  Velocity output goes to /cmd_vel = twist_mux input "external" (priority 1).
+  Joystick (priority 10) and the e_stop lock (255) always override it.
+-->
+<launch>
+  <!-- [DECIDED] map name is an argument; must match the posegraph slam_localization loads -->
+  <arg name="map" default="hall"/>
+
+  <!-- [TUNE] global planner:
+         grid    = global_planner (validated baseline, ignores turning radius)
+         lattice = sbpl_lattice_planner with rr100_lattice.mprim (car-like, plans turns on the map)
+       e.g.  roslaunch rr100_navigation navigation.launch map:=hall2 planner:=lattice -->
+  <arg name="planner" default="grid"/>
+  <arg name="use_lattice" value="$(eval arg('planner') == 'lattice')"/>
+
+  <!-- Static map for the GLOBAL costmap only.
+       Published on /map_static so it does not collide with the /map that
+       slam_toolbox (localization mode) publishes. Frame id = "map" (default),
+       the same frame slam_toolbox localizes in. -->
+  <node pkg="map_server" type="map_server" name="map_server_static"
+        args="$(find rr100_navigation)/maps/$(arg map).yaml">
+    <remap from="map"          to="map_static"/>
+    <remap from="map_metadata" to="map_static_metadata"/>
+  </node>
+
+  <node pkg="move_base" type="move_base" name="move_base" output="screen">
+    <!-- Namespace handling (cf. slam_toolbox doubled-namespace trap):
+         costmap_common.yaml has NO wrapper key -> loaded twice with ns=...
+         The other files HAVE a wrapper key (move_base params at top level,
+         global_costmap:, local_costmap:, TebLocalPlannerROS:) -> loaded without ns. -->
+    <rosparam file="$(find rr100_navigation)/config/move_base.yaml"         command="load"/>
+    <rosparam file="$(find rr100_navigation)/config/costmap_common.yaml"    command="load" ns="global_costmap"/>
+    <rosparam file="$(find rr100_navigation)/config/costmap_common.yaml"    command="load" ns="local_costmap"/>
+    <rosparam file="$(find rr100_navigation)/config/global_costmap.yaml"    command="load"/>
+    <rosparam file="$(find rr100_navigation)/config/local_costmap.yaml"     command="load"/>
+    <rosparam file="$(find rr100_navigation)/config/teb_local_planner.yaml" command="load"/>
+
+    <!-- planner:=lattice — loaded after the files above, so these values win -->
+    <group if="$(arg use_lattice)">
+      <param name="base_global_planner" value="SBPLLatticePlanner"/>
+      <!-- plan once per goal (lattice search is slow); TEB handles new obstacles,
+           move_base re-plans automatically if the local planner gets stuck -->
+      <param name="planner_frequency" value="0.0"/>
+      <rosparam file="$(find rr100_navigation)/config/sbpl_lattice_planner.yaml"  command="load"/>
+      <param name="SBPLLatticePlanner/primitive_filename"
+             value="$(find rr100_navigation)/config/rr100_lattice.mprim"/>
+      <rosparam file="$(find rr100_navigation)/config/teb_lattice_overrides.yaml" command="load"/>
+    </group>
+
+    <remap from="cmd_vel" to="/cmd_vel"/>
+    <remap from="odom"    to="/odom_filtered"/>
+  </node>
+
+  <!-- RViz "Publish Point" -> move_base goal, heading = direction robot -> point.
+       "2D Nav Goal" keeps working in parallel. -->
+  <node pkg="rr100_navigation" type="point_goal.py" name="point_goal" output="screen"/>
+</launch>

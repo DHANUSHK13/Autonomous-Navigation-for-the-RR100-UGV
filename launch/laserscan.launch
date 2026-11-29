@@ -1,0 +1,44 @@
+<launch>
+  <!-- UR22 + UR23 scan pipeline, harmonized onto ROS wall-clock time.
+
+       The vendor Ouster (started by rr100.service) stamps clouds on the sensor's
+       internal oscillator. restamp_cloud re-stamps them onto ROS time FIRST, so
+       everything downstream - and slam_toolbox's odom->base_footprint TF lookup -
+       shares one clock. The vendor Ouster is left completely untouched.
+
+       /ouster/points  (internal-osc time)
+         -> restamp_cloud            ->  /ouster/points_rostime  (ROS time)
+         -> pointcloud_to_laserscan  ->  /scan_raw
+         -> laser_filters denoise    ->  /scan_filtered   (consumed by slam_toolbox) -->
+
+  <!-- Clock harmonization: re-stamp the vendor cloud onto ROS time -->
+  <node pkg="rr100_navigation"
+        type="restamp_cloud.py"
+        name="restamp_cloud"
+        output="screen">
+    <param name="input_topic"  value="/ouster/points"/>
+    <param name="output_topic" value="/ouster/points_rostime"/>
+  </node>
+
+  <!-- UR22: flatten the (now ROS-time) cloud into a raw 2D scan -->
+  <node pkg="pointcloud_to_laserscan"
+        type="pointcloud_to_laserscan_node"
+        name="pointcloud_to_laserscan"
+        output="screen">
+    <rosparam command="load"
+              file="$(find rr100_navigation)/config/pointcloud_to_laserscan.yaml"/>
+    <remap from="cloud_in" to="/ouster/points_rostime"/>
+    <remap from="scan"     to="/scan_raw"/>
+  </node>
+
+  <!-- UR23: denoise the raw scan; output lands on /scan_filtered for SLAM -->
+  <node pkg="laser_filters"
+        type="scan_to_scan_filter_chain"
+        name="laser_filter"
+        output="screen">
+    <rosparam command="load"
+              file="$(find rr100_navigation)/config/laser_filters.yaml"/>
+    <remap from="scan"          to="/scan_raw"/>
+    <remap from="scan_filtered" to="/scan_filtered"/>
+  </node>
+</launch>

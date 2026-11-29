@@ -1,0 +1,29 @@
+<launch>
+  <!-- UR24: 2D SLAM mapping with slam_toolbox (online asynchronous mode).
+
+       Consumes /scan_filtered (UR23) + odom -> base_footprint (EKF, UR21),
+       scan-matches to build an occupancy grid, and publishes the last missing
+       transform, map -> odom, completing the TF chain:
+           map -> odom (this) -> base_footprint (EKF) -> sensors (URDF).
+
+       Requires the base service, localization.launch, and laserscan.launch
+       already running.
+
+       NAMESPACING (important): slam_toolbox_mapping.yaml wraps all parameters
+       under a top-level 'slam_toolbox:' key, and the node below is named
+       'slam_toolbox'. The rosparam is therefore loaded at the launch's GLOBAL
+       scope (OUTSIDE the <node>), so the keys resolve to /slam_toolbox/<param> -
+       exactly where a node named 'slam_toolbox' reads its private params.
+       Loading it INSIDE the <node> would nest it to
+       /slam_toolbox/slam_toolbox/<param>; the node would then find nothing and
+       silently fall back to defaults (scan_topic '/scan', so no scans, no map). -->
+
+  <!-- Load config globally so 'slam_toolbox:' -> /slam_toolbox/* -->
+  <rosparam command="load"
+            file="$(find rr100_navigation)/config/slam_toolbox_mapping.yaml"/>
+
+  <node pkg="slam_toolbox"
+        type="async_slam_toolbox_node"
+        name="slam_toolbox"
+        output="screen"/>
+</launch>

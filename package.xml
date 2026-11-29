@@ -1,0 +1,65 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>rr100_navigation</name>
+  <version>0.1.0</version>
+  <description>
+    Autonomous navigation layer for the RR100 UGV (IAS, University of Stuttgart).
+    Adds fused odometry (EKF), a 2D perception pipeline, and 2D SLAM on top of the
+    read-only vendor stack. Holds configuration and launch files that wire existing
+    ROS nodes to the RR100's actual topics and TF frames, plus one small utility
+    node (restamp_cloud.py) that harmonizes the vendor LiDAR onto ROS time.
+    No vendor package under /opt/ros/noetic/ is modified (UR44).
+  </description>
+
+  <!-- TODO: confirm maintainer email and license with IAS guidelines before release -->
+  <maintainer email="dhanush@todo.invalid">Dhanush</maintainer>
+  <license>BSD</license>
+
+  <!-- Build system -->
+  <buildtool_depend>catkin</buildtool_depend>
+
+  <!-- Runtime dependencies: the nodes this package configures and launches. -->
+  <!-- These are NOT compiled here; they are installed separately (prototyping/UR31). -->
+  <exec_depend>robot_localization</exec_depend>        <!-- UR21: EKF sensor fusion -->
+  <exec_depend>pointcloud_to_laserscan</exec_depend>   <!-- UR22: 3D cloud -> 2D scan (already installed) -->
+  <exec_depend>laser_filters</exec_depend>             <!-- UR23: scan denoising -->
+  <exec_depend>slam_toolbox</exec_depend>              <!-- UR24: mapping + localization -->
+
+  <!-- UR25 alternative 2D SLAM: GMapping (particle-filter SLAM). Chosen over
+       Hector because it uses the same odometry as slam_toolbox, giving a clean
+       algorithm-only comparison, and is robust at the 10 Hz scan rate. -->
+  <exec_depend>gmapping</exec_depend>                  <!-- UR25: comparison method -->
+
+  <!-- Utilities used by the launch/prototyping phase -->
+  <exec_depend>map_server</exec_depend>                <!-- save/load maps (UR34) -->
+  <exec_depend>tf2_ros</exec_depend>
+
+  <!-- restamp_cloud.py (LiDAR clock harmonization) -->
+  <exec_depend>rospy</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
+  
+   <!-- Navigation  -->
+  <exec_depend>move_base</exec_depend>
+  <exec_depend>global_planner</exec_depend>
+  <exec_depend>teb_local_planner</exec_depend>
+  <exec_depend>map_server</exec_depend>
+
+   <exec_depend>actionlib</exec_depend>
+   <exec_depend>actionlib_msgs</exec_depend>
+   <exec_depend>move_base_msgs</exec_depend>
+   <exec_depend>tf2_ros</exec_depend>
+   <exec_depend>tf2_geometry_msgs</exec_depend>
+
+  <!-- RR100 Mode Launcher (scripts/rr100_launcher.py) and the bag replay helper -->
+  <exec_depend>rosbag</exec_depend>
+  <exec_depend>rosgraph</exec_depend>
+  <exec_depend>rospkg</exec_depend>
+  <exec_depend>rosservice</exec_depend>
+  <exec_depend>rviz</exec_depend>
+  <exec_depend>nav_msgs</exec_depend>
+  <exec_depend>python3-pyqt5</exec_depend>
+  <exec_depend>python3-yaml</exec_depend>
+
+  <export>
+  </export>
+</package>

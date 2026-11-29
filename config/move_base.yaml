@@ -1,0 +1,35 @@
+# move_base.yaml — loaded directly into the move_base private namespace (no wrapper key).
+
+# [DECIDED] planners
+base_global_planner: global_planner/GlobalPlanner
+base_local_planner: teb_local_planner/TebLocalPlannerROS
+
+controller_frequency: 10.0       # [TUNE] rate of /cmd_vel; mux "external" timeout is 0.5 s
+planner_frequency: 0.5           # [TUNE] re-plan global path every 2 s
+controller_patience: 5.0
+planner_patience: 5.0
+oscillation_timeout: 20.0         # [TUNE] was 10: a legitimate multi-point turn at ~0.1 m/s real speed needs longer
+oscillation_distance: 0.2
+shutdown_costmaps: false
+
+# [DECIDED] The default recovery behaviours rotate in place. The RR100 is
+#           double-Ackermann (turning radius 50 cm, cannot spin on the spot),
+#           so only costmap-clearing recoveries are kept.
+clearing_rotation_allowed: false
+recovery_behavior_enabled: true
+recovery_behaviors:
+  - {name: conservative_reset, type: clear_costmap_recovery/ClearCostmapRecovery}
+  - {name: aggressive_reset,   type: clear_costmap_recovery/ClearCostmapRecovery}
+conservative_reset:
+  reset_distance: 3.0
+  layer_names: ["obstacle_layer"]
+aggressive_reset:
+  reset_distance: 0.0
+  layer_names: ["obstacle_layer"]
+
+GlobalPlanner:
+  use_dijkstra: true
+  use_grid_path: false           # smoother paths than grid stepping
+  allow_unknown: false           # [DECIDED] never plan through unmapped (grey) space
+  default_tolerance: 0.2         # [TUNE] accept a goal cell this close if the exact one is blocked
+  visualize_potential: false

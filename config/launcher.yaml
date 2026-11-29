@@ -1,0 +1,119 @@
+# =============================================================================
+# launcher.yaml  —  settings for the RR100 Mode Launcher (scripts/rr100_launcher.py)
+# =============================================================================
+# The launcher only starts/stops the commands listed here and watches the
+# topics/TF listed here. Renaming a launch file, changing an RViz config or an
+# expected rate is done in this file, not in the code.
+# Relative paths are relative to the rr100_navigation package folder.
+# [DECIDED] = taken from the validated stack.  [TUNE] / [CONFIRM] = check on robot.
+# =============================================================================
+
+maps_dir: maps
+bags_dir: bags
+rviz_dir: rviz
+log_dir: ~/.ros/rr100_launcher        # one sub-folder per launcher session
+min_free_disk_gb: 5                   # warn before recording below this
+
+# --- Base layer (vendor stack, started by systemd) ----------------------------
+base:
+  service: rr100.service                          # [DECIDED]
+  required_topic: /rr100_steering_controller/odom # [DECIDED] base is up when this runs
+  required_tf: [base_footprint, os_sensor]        # [DECIDED] URDF chain resolves
+  start_timeout: 45        # s to wait after `systemctl start` (base needs ~20-30 s)
+  max_start_attempts: 2    # then stop trying and show a warning
+
+# --- Watched topics -----------------------------------------------------------
+# min_hz:     below this the topic is reported as slow
+# stale:      no message for this many seconds -> "not up"
+# continuous: false = only checked at start-up (e.g. /map is published rarely)
+topics:
+  /rr100_steering_controller/odom: {label: wheel odometry, expected_hz: 30,   min_hz: 20, stale: 1.5, source: rr100.service}
+  /imu/um7/data:                   {label: IMU,            expected_hz: null, min_hz: 5,  stale: 1.5, source: rr100.service}  # [TUNE] set after `rostopic hz`
+  /odom_filtered:                  {label: EKF output,     expected_hz: 30,   min_hz: 20, stale: 1.5, source: localization.launch}
+  /scan_filtered:                  {label: filtered scan,  expected_hz: 10,   min_hz: 6,  stale: 1.5, source: laserscan.launch}
+  /map:                            {label: SLAM map,       expected_hz: null, min_hz: 0,  stale: 60,  source: SLAM, continuous: false}
+  /move_base/status:               {label: move_base,      expected_hz: null, min_hz: 1,  stale: 3.0, source: navigation.launch}
+
+# --- Watched TF links ---------------------------------------------------------
+tf:
+  - {parent: base_footprint, child: os_sensor,      static: true,  label: sensor mounting (URDF)}
+  - {parent: odom,           child: base_footprint, static: false, stale: 1.0, label: EKF odom TF}
+  - {parent: map,            child: odom,           static: false, stale: 2.0, label: SLAM map TF}
+
+# --- Layers (one launch file each) --------------------------------------------
+# {map} is replaced by the map chosen in the UI.
+layers:
+  ekf:
+    label: EKF
+    cmd: [roslaunch, rr100_navigation, localization.launch]
+    wait_topic: /odom_filtered
+    wait_tf: [odom, base_footprint]
+    timeout: 30
+  scan:
+    label: Scan pipeline
+    cmd: [roslaunch, rr100_navigation, laserscan.launch]
+    wait_topic: /scan_filtered
+    timeout: 30
+  slam_mapping:
+    label: slam_toolbox mapping
+    cmd: [roslaunch, rr100_navigation, mapping.launch]
+    clear_params: [/slam_toolbox]   # drop leftovers (map_file_name!) from a localization run
+    wait_tf: [map, odom]
+    timeout: 45
+  slam_localization:
+    label: slam_toolbox localization
+    cmd: [roslaunch, rr100_navigation, slam_localization.launch, "map:={map}"]
+    clear_params: [/slam_toolbox]   # drop leftovers from a mapping run
+    wait_tf: [map, odom]
+    timeout: 60
+  navigation:
+    label: move_base
+    cmd: [roslaunch, rr100_navigation, navigation.launch, "map:={map}"]
+    wait_topic: /move_base/status
+    timeout: 60
+
+# --- Functions ----------------------------------------------------------------
+modes:
+  mapping:
+    title: Map a new area
+    layers: [ekf, scan, slam_mapping]    # started in this order, stopped in reverse
+    rviz: navigation.rviz                # [TUNE] a dedicated mapping.rviz can replace this
+    serialize_service: /slam_toolbox/serialize_map   # [DECIDED] seen on rr-100-08
+    record_topics:                       # [CONFIRM] must match the reference bag set (UR33)
+      - /rr100_steering_controller/odom
+      - /imu/um7/data
+      - /odom_filtered
+      - /ouster/points_rostime
+      - /scan_raw
+      - /scan_filtered
+      - /tf
+      - /tf_static
+      - /map
+
+  navigate:
+    title: Navigate on a saved map
+    layers: [ekf, scan, slam_localization, navigation]
+    rviz: navigation.rviz
+    cancel_cmd: [rostopic, pub, "-1", /move_base/cancel, actionlib_msgs/GoalID, "--", "{}"]
+
+  check:
+    title: System check
+    layers: [ekf, scan]
+    rviz: navigation.rviz
+
+  offline:
+    title: Offline mapping from a bag
+    play_extra_args: ["/tf_static:=/tf_static_bag"]   # static TF comes from publish_bag_static_tf.py
+    algorithms:
+      gmapping:
+        label: gmapping (particle filter)
+        cmd: [roslaunch, rr100_navigation, gmapping.launch]
+        node: /slam_gmapping
+        first_scan_text: Registering First Scan     # printed by gmapping when it works
+        input_suffix: _gmapping_input               # bags ending like this are used as-is
+        # Other bags are filtered first (rosbag filter): drop the raw cloud and
+        # everything the live SLAM published (/map and map -> odom), keep the rest.
+        input_filter: >-
+          topic not in ('/ouster/points', '/ouster/points_rostime', '/map', '/map_metadata',
+          '/map_updates') and not topic.startswith('/slam_toolbox') and not
+          (topic == '/tf' and any(tr.header.frame_id == 'map' for tr in m.transforms))

@@ -1,0 +1,13 @@
+bag: hall_2026-10-10.bag
+date: 2026-10-10
+robot: rr-100-08
+location: IAS hall (lab door closed; re-recording of hall_2026-10-04, which also captured part of the lab)
+purpose: Reference recording of the hall; source of the hall map hall2; closed loop of more than 50 m
+topics: /ouster/points_rostime, /rr100_steering_controller/odom, /imu/um7/data, /joint_states, /tf, /tf_static, /scan_filtered, /odom_filtered
+recording: rosbag record --lz4 -b 1024
+duration: FILL (from rosbag info)
+slam: slam_toolbox mapping (mapping.launch), default [TUNE] values
+map_outputs: maps/hall2.pgm, hall2.yaml, hall2.posegraph, hall2.data
+start_pose: tape-marked; robot returned to the same mark at the end
+odometry_notes: wheel_radius uncorrected (0.21 configured, r_eff 0.1965, +6.9%); steering residual +/-0.77 deg, bias -0.31 deg
+drive_notes: Reference recording of the hall; source of the hall map hall2; closed loop of more than 50 m

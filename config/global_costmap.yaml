@@ -1,0 +1,27 @@
+# global_costmap.yaml — whole-map costmap used by the global planner.
+global_costmap:
+  global_frame: map              # [DECIDED] frame slam_toolbox localizes in
+  update_frequency: 1.0          # [TUNE]
+  publish_frequency: 0.5         # [TUNE]
+  static_map: true
+  rolling_window: false
+
+  plugins:
+    - {name: static_layer,    type: "costmap_2d::StaticLayer"}
+    - {name: obstacle_layer,  type: "costmap_2d::ObstacleLayer"}
+    - {name: inflation_layer, type: "costmap_2d::InflationLayer"}
+
+  static_layer:
+    enabled: true
+    # [DECIDED] own map_server copy on /map_static, so the costmap does not
+    #           follow the /map that slam_toolbox (localization mode) republishes
+    map_topic: /map_static
+    subscribe_to_updates: false
+    # [DECIDED] grey/unknown cells are space the robot cannot drive into (lab/hall maps)
+    track_unknown_space: false
+    lethal_cost_threshold: 100
+
+  inflation_layer:
+    enabled: true
+    inflation_radius: 0.60       # [TUNE] keeps global paths away from walls
+    cost_scaling_factor: 5.0     # [TUNE]

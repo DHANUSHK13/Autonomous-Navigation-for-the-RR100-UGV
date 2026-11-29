@@ -1,0 +1,64 @@
+# =============================================================================
+# pointcloud_to_laserscan.yaml  —  UR22: 3D cloud -> 2D laser scan
+# =============================================================================
+# Flattens the Ouster 3D point cloud into a single 2D LaserScan that classical
+# 2D SLAM (slam_toolbox, UR24) can consume.
+#
+# Topic wiring is done in the launch file (UR31), not here:
+#   remap cloud_in -> /ouster/points     (the 3D input)
+#   remap scan     -> /scan              (the 2D output; UR23 denoises it to /scan_filtered)
+#
+# VERIFIED hardware / geometry (this is what makes the numbers real, not guessed):
+#   Ouster : 32 beams x 1024 columns, 10 Hz, cloud frame = os_sensor
+#            (os_sensor -> base_link is a static TF from the URDF)
+#   Mount  : Ouster 0.413 m above base_link ; base_link 0.321 m above the floor
+#            => Ouster sits ~0.74 m above the floor (near the 0.80 m robot roof)
+#   Robot  : 0.916 x 0.658 x 0.801 m, ground clearance 0.12 m (from the manual)
+#
+#   Heights below are in the TARGET frame (base_link), where the floor is at
+#   z = -0.321 m. Reference ruler (base_link z / height above floor):
+#       +0.479 / 0.80 m  robot roof
+#       +0.413 / 0.74 m  the Ouster itself (its horizontal beams fall IN-band)
+#        0.000 / 0.32 m  base_link origin
+#       -0.201 / 0.12 m  ground-clearance line (obstacles below this can't be cleared)
+#       -0.321 / 0.00 m  floor
+#
+# [DECIDED] = locked design choice.  [TUNE] = baseline to refine in RViz (UR32).
+# =============================================================================
+
+# --- Output frame -----------------------------------------------------------
+target_frame: base_link       # [DECIDED] UR22: scan is produced in base_link.
+                              # Points are transformed into this frame, then
+                              # filtered by height and range below.
+transform_tolerance: 0.01     # [TUNE] seconds of TF slack when reprojecting.
+
+# --- Height band: keep only the "collision slab" ----------------------------
+# Lower edge ~ the ground-clearance line (catch anything the robot can't drive
+# over); upper edge ~ the robot roof (ignore overhangs it can pass under).
+# The Ouster's near-horizontal beams (best for walls) lie inside this band.
+min_height: -0.20             # [TUNE] ~0.12 m above floor. Raise toward -0.10 if
+                              #        floor returns leak in; lower to catch shorter obstacles.
+max_height:  0.50             # [TUNE] ~0.82 m above floor (robot roof). Raise for
+                              #        richer wall capture, at the cost of treating
+                              #        higher overhangs as obstacles.
+
+# --- Angular coverage: full 360 deg at the sensor's native resolution --------
+angle_min: -3.14159265        # [DECIDED] -pi : the Ouster spins a full circle.
+angle_max:  3.13545675        # [DECIDED] +pi
+angle_increment: 0.0061359    # [DECIDED] = 2*pi / 1024, matches the 1024 columns
+                              #            (0.3516 deg per beam). No empty bins.
+
+# --- Timing -----------------------------------------------------------------
+scan_time: 0.1                # [DECIDED] 1 / 10 Hz (verified cloud rate).
+
+# --- Range gate -------------------------------------------------------------
+range_min: 0.6                # [TUNE] just outside the robot body (~0.56 m to a
+                              #        corner) so the scan never sees the robot itself.
+range_max: 25.0               # [TUNE] indoor cap. Far Ouster returns get sparse/noisy;
+                              #        raise this for large halls or outdoor runs.
+
+# --- Behaviour --------------------------------------------------------------
+use_inf: true                 # [DECIDED] report "no return" as +inf (SLAM-friendly)
+                              #           rather than clamping to range_max.
+inf_epsilon: 1.0
+concurrency_level: 1          # [TUNE] worker threads; 1 is fine at 10 Hz / 32 beams.

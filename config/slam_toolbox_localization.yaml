@@ -1,0 +1,91 @@
+# =============================================================================
+# slam_toolbox_localization.yaml  —  UR24: re-use a saved map (localization mode)
+# =============================================================================
+# Runs slam_toolbox in LOCALIZATION mode: instead of building a new map, it
+# LOADS a previously saved map and figures out where the robot is on it, still
+# publishing map -> odom. Use this once a map has been built and saved (UR34).
+#
+# Node    : localization_slam_toolbox_node   (from slam_toolbox)
+# Input   : /scan_filtered  (UR23)   +   the saved map file below
+# Output  : map -> odom TF   (the robot's pose on the known map)
+#
+# Shares the RR100 wiring with the mapping config; the differences that matter
+# are: mode = localization, and the map_file_name to load.
+# [DECIDED] = locked.  [FILL] = you must set this after saving a map in UR34.
+# =============================================================================
+
+slam_toolbox:
+  # --- Solver (same back-end as mapping) ------------------------------------
+  solver_plugin: solver_plugins::CeresSolver
+  ceres_linear_solver: SPARSE_NORMAL_CHOLESKY
+  ceres_preconditioner: SCHUR_JACOBI
+  ceres_trust_strategy: LEVENBERG_MARQUARDT
+  ceres_dogleg_type: TRADITIONAL_DOGLEG
+  ceres_loss_function: None
+
+  # --- Frames + input (identical to mapping) --------------------------------
+  odom_frame: odom            # [DECIDED]
+  map_frame: map              # [DECIDED]
+  base_frame: base_footprint  # [CORRECTED] robot TF root (matches EKF output)
+  scan_topic: /scan_filtered  # [DECIDED]
+
+  # --- Localization mode ----------------------------------------------------
+  mode: localization          # [DECIDED] this file RE-USES a saved map
+
+  # The serialized pose-graph produced when you save a map in UR34.
+  # Give the base name WITHOUT extension (slam_toolbox appends .posegraph/.data).
+  map_file_name: /home/user/rr100_dk/src/rr100_navigation/maps/lab   # [FILL]
+
+  # Where the robot starts on that map. Either give an explicit pose, or set
+  # map_start_at_dock: true if you always start from the same spot.
+  map_start_pose: [0.0, 0.0, 0.0]   # [FILL] x, y, theta of the start location
+  # map_start_at_dock: true
+
+  # --- Map / timing (match mapping) -----------------------------------------
+  resolution: 0.05            # [DECIDED] must match the saved map's resolution
+  max_laser_range: 25.0       # [DECIDED] match UR22
+  transform_publish_period: 0.02
+  transform_timeout: 0.2
+  tf_buffer_duration: 30.0
+  minimum_time_between_scans: 0.1
+
+  # --- Scan processing cadence ----------------------------------------------
+  minimum_travel_distance: 0.15  # [TUNE]
+  minimum_travel_heading: 0.15   # [TUNE]
+  throttle_scans: 1
+  enable_interactive_mode: true
+  stack_size_to_use: 40000000
+
+  # --- Scan matching (defaults) ---------------------------------------------
+  use_scan_matching: true
+  use_scan_barycenter: true
+  scan_buffer_size: 10
+  scan_buffer_maximum_scan_distance: 10.0
+  link_match_minimum_response_fine: 0.1
+  link_scan_maximum_distance: 1.5
+
+  # --- Loop closure (still useful for relocalization) -----------------------
+  do_loop_closing: true
+  loop_search_maximum_distance: 3.0
+  loop_match_minimum_chain_size: 10
+  loop_match_maximum_variance_coarse: 3.0
+  loop_match_minimum_response_coarse: 0.35
+  loop_match_minimum_response_fine: 0.45
+
+  # --- Correlation search (defaults) ----------------------------------------
+  correlation_search_space_dimension: 1.0   # [TUNE] was 0.5
+  correlation_search_space_resolution: 0.01
+  correlation_search_space_smear_deviation: 0.1
+  loop_search_space_dimension: 8.0
+  loop_search_space_resolution: 0.05
+  loop_search_space_smear_deviation: 0.03
+
+  # --- Scan matcher penalties (defaults) ------------------------------------
+  distance_variance_penalty: 0.5
+  angle_variance_penalty: 1.0
+  fine_search_angle_offset: 0.00349
+  coarse_search_angle_offset: 0.349
+  coarse_angle_resolution: 0.0349
+  minimum_angle_penalty: 0.9
+  minimum_distance_penalty: 0.5
+  use_response_expansion: true

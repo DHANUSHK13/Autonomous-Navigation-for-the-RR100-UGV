@@ -1,0 +1,19 @@
+# local_costmap.yaml — rolling window around the robot, built only from /scan_filtered.
+local_costmap:
+  global_frame: odom             # [DECIDED] EKF odom frame: smooth, no map->odom jumps
+  update_frequency: 5.0          # [TUNE]
+  publish_frequency: 2.0         # [TUNE]
+  static_map: false
+  rolling_window: true
+  width: 5.0                     # [TUNE] m
+  height: 5.0                    # [TUNE] m
+  resolution: 0.05               # [DECIDED] same as the saved maps
+
+  plugins:
+    - {name: obstacle_layer,  type: "costmap_2d::ObstacleLayer"}
+    - {name: inflation_layer, type: "costmap_2d::InflationLayer"}
+
+  inflation_layer:
+    enabled: true
+    inflation_radius: 0.50       # [TUNE]
+    cost_scaling_factor: 5.0     # [TUNE]

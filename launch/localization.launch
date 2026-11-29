@@ -1,0 +1,19 @@
+<launch>
+  <!-- UR31: robot_localization EKF (local pose estimate).
+       Fuses /rr100_steering_controller/odom (vx) + /imu/um7/data (vyaw),
+       publishes TF odom -> base_footprint, and topic /odom_filtered.
+       All fusion behaviour is defined in config/ekf.yaml. -->
+  <node pkg="robot_localization"
+        type="ekf_localization_node"
+        name="ekf_localization"
+        clear_params="true"
+        output="screen">
+
+    <rosparam command="load"
+              file="$(find rr100_navigation)/config/ekf.yaml"/>
+
+    <!-- robot_localization publishes on odometry/filtered by default;
+         rename to /odom_filtered as noted in ekf.yaml. -->
+    <remap from="odometry/filtered" to="/odom_filtered"/>
+  </node>
+</launch>

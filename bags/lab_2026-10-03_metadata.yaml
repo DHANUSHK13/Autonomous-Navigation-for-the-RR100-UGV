@@ -1,0 +1,13 @@
+bag: lab_2026-10-03.bag
+date: 2026-10-03
+robot: rr-100-08
+location: IAS lab
+purpose: Reference recording of the laboratory; source of the lab map
+topics: /ouster/points_rostime, /rr100_steering_controller/odom, /imu/um7/data, /joint_states, /tf, /tf_static, /scan_filtered, /odom_filtered
+recording: rosbag record --lz4 -b 1024 (cloud ~1.57 MB/frame, ~16 MB/s)
+duration: 8:34 (514 s), 2026-10-03 15:06:21 to 15:14:55
+slam: slam_toolbox mapping (mapping.launch), default [TUNE] values
+map_outputs: maps/lab.pgm, lab.yaml, lab.posegraph, lab.data
+odometry_notes: wheel_radius uncorrected (0.21 configured, r_eff 0.1965, +6.9%); steering residual +/-0.77 deg, bias -0.31 deg
+drive_notes: Reference recording of the laboratory; source of the lab map
+localization_check: slam_localization.launch on lab.posegraph verified 2026-10-03; map->odom approx 0.15 m / 1.4 deg, stable, small update after short drive; scan overlays map walls in RViz

@@ -1,0 +1,15 @@
+# sbpl_lattice_planner.yaml — kinematically feasible GLOBAL planner (car-like RR100).
+# Loaded into move_base only with  navigation.launch planner:=lattice
+# The primitive file path is set in navigation.launch ($(find rr100_navigation)).
+#
+# The planner searches the whole global costmap using only the motions in
+# rr100_lattice.mprim (forward/reverse arcs with R >= 0.60 m, no turning on the
+# spot), so it can plan "drive on to open space, turn there, come back".
+SBPLLatticePlanner:
+  environment_type: XYThetaLattice   # [DECIDED] x, y, heading lattice
+  planner_type: ARAPlanner           # [DECIDED] anytime A*: quick first plan, then improves
+  allocated_time: 4.0                # [TUNE] s per plan request
+  initial_epsilon: 3.0               # [TUNE] first-solution suboptimality bound
+  forward_search: false              # backward search from goal (sbpl default)
+  nominalvel_mpersecs: 0.2           # [TUNE] cost model only (~TEB max_vel_x)
+  timetoturn45degsinplace_secs: 10.0 # cost model only — no in-place primitives exist

@@ -1,0 +1,30 @@
+<launch>
+  <!-- UR25: alternative 2D SLAM with GMapping (Rao-Blackwellized particle filter).
+
+       COMPARISON method against slam_toolbox (mapping.launch). Same inputs, same
+       TF role, so only the algorithm differs (particle filter vs pose graph).
+       Run EITHER mapping.launch OR gmapping.launch, never both at once - they
+       would both try to publish map -> odom.
+
+       Consumes /scan_filtered (UR23, via the 'scan' remap) + odom -> base_footprint
+       (EKF, UR21). Publishes /map and the map -> odom TF.
+
+       All behaviour is defined in config/gmapping.yaml. Those params have NO
+       top-level wrapper key, so the rosparam is loaded INSIDE the node (private
+       namespace) - which is where slam_gmapping reads them. (This is the opposite
+       of slam_toolbox, whose config is wrapped and must be loaded globally.)
+
+       Requires the base service, localization.launch, and laserscan.launch
+       already running. -->
+  <node pkg="gmapping"
+        type="slam_gmapping"
+        name="slam_gmapping"
+        output="screen">
+    <rosparam command="load"
+              file="$(find rr100_navigation)/config/gmapping.yaml"/>
+
+    <!-- slam_gmapping subscribes to a topic literally named 'scan';
+         feed it the denoised scan. -->
+    <remap from="scan" to="/scan_filtered"/>
+  </node>
+</launch>

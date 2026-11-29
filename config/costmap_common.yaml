@@ -1,0 +1,32 @@
+# costmap_common.yaml — shared by global_costmap and local_costmap.
+# NO top-level wrapper key: navigation.launch loads this file twice,
+# with ns="global_costmap" and ns="local_costmap".
+
+# [DECIDED] base_footprint is the TF root of the robot (vendor URDF)
+robot_base_frame: base_footprint
+
+# [TUNE] /scan_filtered is restamped ~1 frame (100 ms) late; 0.5 s leaves margin
+transform_tolerance: 0.5
+
+# [DECIDED] Footprint from the vendor spec: L 91.62 cm x W 65.8 cm
+#           (Installation Manual P067-01-RR100-3.4-noetic, sec. 3.4),
+#           rounded up to 0.92 x 0.66 m, centred on base_footprint.
+# [TUNE]    Centring is an assumption: the base_link mesh sits at x = +0.03 m,
+#           so measure front/rear overhang once and shift x if needed.
+footprint: [[0.46, 0.33], [0.46, -0.33], [-0.46, -0.33], [-0.46, 0.33]]
+footprint_padding: 0.03
+
+obstacle_layer:
+  enabled: true
+  observation_sources: scan
+  # [TUNE] scan points lie at base_link height in odom/map; keep a permissive band
+  min_obstacle_height: -0.5
+  max_obstacle_height: 2.0
+  scan:
+    data_type: LaserScan
+    topic: /scan_filtered        # [DECIDED] output of laserscan.launch (UR22+UR23)
+    marking: true
+    clearing: true
+    inf_is_valid: true           # free-space rays (inf) still clear old obstacles
+    obstacle_range: 4.0          # [TUNE]
+    raytrace_range: 5.0          # [TUNE]

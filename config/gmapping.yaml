@@ -1,0 +1,76 @@
+# =============================================================================
+# gmapping.yaml  —  UR25: alternative 2D SLAM (comparison method)
+# =============================================================================
+# Defines GMapping (Rao-Blackwellized particle filter SLAM) as the second
+# mapping method, so UR43 can replay the SAME recorded data through it and
+# compare against slam_toolbox.
+#
+# Why GMapping is the chosen alternative (over hector_mapping):
+#   Like slam_toolbox, GMapping USES the wheel/EKF odometry as a motion prior.
+#   Holding the inputs identical (same /scan_filtered, same odometry) means the
+#   comparison varies ONLY the algorithm -- particle filter (GMapping) vs pose
+#   graph (slam_toolbox) -- which is the clean, canonical benchmark. It is also
+#   robust at our 10 Hz scan rate through turns, where an odometry-free method
+#   would be prone to losing its scan-match lock.
+#
+# Node   : slam_gmapping   (from the gmapping package)
+# Input  : "scan"  -> remap to /scan_filtered in the launch file (UR31)
+# Output : /map  +  map -> odom TF
+#
+# NOTE: GMapping is a PARTICLE FILTER (stochastic) -- replaying the same bag can
+# give slightly different maps run-to-run. For UR43, run it a few times and
+# report the spread, or note the non-determinism in the method.
+#
+# [MATCH]   = copied from slam_toolbox to keep the comparison fair.
+# [DECIDED] = locked wiring.   [TUNE] = GMapping default, refine at UR43.
+# =============================================================================
+
+# --- Frames : same wiring as slam_toolbox -----------------------------------
+base_frame: base_footprint     # [DECIDED] robot TF root (matches EKF/slam_toolbox)
+map_frame: map                 # [DECIDED]
+odom_frame: odom               # [DECIDED] GMapping uses odometry as its motion prior
+# (input topic "scan" is remapped to /scan_filtered in the launch file, UR31)
+
+# --- Map product : MUST match slam_toolbox ----------------------------------
+delta: 0.05                    # [MATCH] map resolution = 5 cm (slam_toolbox resolution)
+maxUrange: 25.0                # [MATCH] usable range for scan matching (= UR22 range_max)
+maxRange: 25.0                 # [MATCH] sensor max range (>= maxUrange, <= scan range_max)
+map_update_interval: 2.0       # [TUNE] seconds between /map republishes
+xmin: -50.0                    # [TUNE] initial map bounds (m); GMapping grows as needed
+ymin: -50.0
+xmax:  50.0
+ymax:  50.0
+
+# --- When a scan is processed (matched to slam_toolbox cadence) -------------
+linearUpdate: 0.3              # [MATCH] m moved before processing a scan
+angularUpdate: 0.3             # [MATCH] rad turned before processing a scan
+temporalUpdate: -1.0           # [TUNE] also process every N s with no motion (-1 = off)
+throttle_scans: 1
+transform_publish_period: 0.05 # [TUNE] map->odom broadcast period
+
+# --- Particle filter --------------------------------------------------------
+particles: 30                  # [TUNE] more particles = better, heavier. 30 is the default.
+minimumScore: 50.0             # [TUNE] reject weak scan matches (guards against jumps);
+                               #        raise if the map tears, lower if scans get rejected.
+resampleThreshold: 0.5         # [TUNE]
+
+# --- Odometry motion-model noise (GMapping-specific; defaults) --------------
+srr: 0.1                       # [TUNE] translation error from translation
+srt: 0.2                       # [TUNE] translation error from rotation
+str: 0.1                       # [TUNE] rotation error from translation
+stt: 0.2                       # [TUNE] rotation error from rotation
+
+# --- Scan matcher (defaults) ------------------------------------------------
+sigma: 0.05
+kernelSize: 1
+lstep: 0.05
+astep: 0.05
+iterations: 5
+lsigma: 0.075
+ogain: 3.0
+lskip: 0
+llsamplerange: 0.01
+llsamplestep: 0.01
+lasamplerange: 0.005
+lasamplestep: 0.005
+occ_thresh: 0.25

@@ -1,0 +1,97 @@
+# =============================================================================
+# ekf.yaml  —  UR21: Extended Kalman Filter sensor fusion
+# =============================================================================
+# Fuses wheel odometry (/rr100_steering_controller/odom) with the IMU
+# (/imu/um7/data) in 2D mode and produces:
+#   - topic : /odom_filtered   (renamed from robot_localization's default
+#             "odometry/filtered" via a <remap> in the launch file, UR31)
+#   - TF    : odom -> base_link   (the transform the vendor does NOT provide)
+#
+# Design decision (verified from PhidgetsSpatialNodelet params + ROS graph):
+#   The Phidgets Spatial runs its onboard Madgwick filter with
+#   spatial_algorithm: "imu" and use_orientation: true, so it DOES publish an
+#   orientation. BUT "imu" mode uses gyro+accel only (NO magnetometer): roll and
+#   pitch are gravity-referenced, while YAW is gyro-integrated and DRIFTS -- it
+#   is not an absolute heading. Roll/pitch are unused in 2D mode anyway.
+#   => The EKF fuses ONLY the IMU yaw RATE (vyaw), never absolute yaw, and takes
+#   all translation from the wheel odometry. This avoids feeding a drifting
+#   heading to the filter as if it were a global reference.
+#   (An absolute yaw would require spatial_algorithm: "ahrs" to add the
+#   magnetometer -- unreliable indoors next to the steel chassis -- so the
+#   "imu" + yaw-rate approach is the sound baseline.)
+#
+#   VERIFIED on hardware (rostopic echo /imu/um7/data): orientation IS published
+#   but orientation_covariance is ALL ZEROS (not -1). Zero variance = "perfectly
+#   certain", so enabling yaw fusion would make the EKF over-trust a drifting
+#   heading and diverge. angular_velocity is valid (cov 2.75e-06), 250 Hz stable.
+#   => yaw-RATE fusion is both correct and the safe choice. Do not enable yaw.
+#
+# Values marked [DECIDED] are locked design choices for Conception.
+# Values marked [TUNE]    are sensible baselines to refine in Prototyping (UR31)
+#                         once real data is available.
+# =============================================================================
+
+frequency: 30.0            # [DECIDED] UR21 asks for ~30 Hz output.
+sensor_timeout: 0.1        # [TUNE] ~3 cycles; how long to coast if a source stalls.
+two_d_mode: true           # [DECIDED] robot on flat ground -> zero z, roll, pitch.
+publish_tf: true           # [DECIDED] we WANT this node to emit odom -> base_link.
+publish_acceleration: false
+
+# --- Coordinate frames (the standard REP-105 local set) ---------------------
+map_frame: map             # unused by this local instance, but named for clarity
+odom_frame: odom
+base_link_frame: base_footprint  # [CORRECTED] must be base_footprint, NOT base_link.
+                           # The vendor URDF already publishes base_footprint->base_link
+                           # (robot_state_publisher, static). If the EKF ALSO published
+                           # odom->base_link, base_link would have two parents and the TF
+                           # tree would break. Publishing odom->base_footprint keeps one
+                           # clean chain: map->odom->base_footprint->base_link->sensors.
+                           # (2D mode zeroes z, so the 0.32 m footprint->link offset is moot.)
+world_frame: odom          # [DECIDED] LOCAL EKF -> world_frame = odom
+                           #           (a future GLOBAL EKF with GNSS would use map)
+
+# =============================================================================
+# Sensor 0 : wheel odometry  ->  translation only
+# Config vector order:
+# [ x,     y,     z,
+#   roll,  pitch, yaw,
+#   vx,    vy,    vz,
+#   vroll, vpitch,vyaw,
+#   ax,    ay,    az ]
+# =============================================================================
+odom0: /rr100_steering_controller/odom
+odom0_config: [false, false, false,
+               false, false, false,
+               true,  true, false,     # vx, vy  (vy = 0: non-holonomic constraint)
+               false, false, false,     
+               false, false, false]
+odom0_queue_size: 10
+odom0_differential: false   # [DECIDED] fusing a velocity, not differentiating a pose
+odom0_relative: false
+odom0_nodelay: false
+
+# NOTE: if you ever drive the RR100 in crab / strafe mode (four-wheel steering
+# can produce sideways motion), set the vy entry (position 8) to true as well.
+
+# =============================================================================
+# Sensor 1 : IMU  ->  yaw rate only
+# =============================================================================
+imu0: /imu/um7/data
+imu0_config: [false, false, false,
+              false, false, false,      # [DECIDED] absolute orientation OFF
+              false, false, false,      #           (yaw drifts: imu-algo, no mag)
+              false, false, true,       # [DECIDED] fuse yaw RATE (vyaw) only
+              false, false, false]      #           accel OFF (raw, noisy)
+imu0_queue_size: 10
+imu0_differential: false
+imu0_relative: false
+imu0_remove_gravitational_acceleration: true   # harmless while accel is unused
+
+# =============================================================================
+# Covariances
+# process_noise_covariance and initial_estimate_covariance are intentionally
+# left at robot_localization defaults for now. They are the classic [TUNE]
+# targets in Prototyping (UR31/UR41): raise process noise on states the model
+# trusts less, lower it on states measured well. Adding them here as full 15x15
+# matrices before we have real drift data would be guessing.
+# =============================================================================
