@@ -71,7 +71,7 @@ rr100_navigation/
 │   ├── gen_mprim_rr100.py                generates rr100_lattice.mprim
 │   └── publish_bag_static_tf.py          static TF for bag replay
 ├── rviz/navigation.rviz
-├── maps/      <name>.pgm / .yaml / .posegraph / .data   (e.g. lab, hall2)
+├── maps/      <name>.pgm / .yaml / .posegraph / .data   (e.g. lab, hall)
 └── bags/      recorded reference bags + <bag>_metadata.yaml
 ```
 
